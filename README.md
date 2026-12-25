@@ -1,117 +1,101 @@
-#  Charging Management Optimization of the Robotino AGVs
+# Charging Management for Robotino AGVs
 
-**Python | Manufacturing Automation | Intralogistics | AGV Fleet Management**
+[![tests](https://github.com/Murathan-Koseoglu/Charging-Management-Optimization-of-the-Robotino-AGVs/actions/workflows/tests.yml/badge.svg)](https://github.com/Murathan-Koseoglu/Charging-Management-Optimization-of-the-Robotino-AGVs/actions/workflows/tests.yml)
+![Python](https://img.shields.io/badge/python-3.10%20%7C%203.12-blue)
+[![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 
-An academic group project conducted in the **IoT Factory at Hochschule Bielefeld (HSBI), Germany**. The project investigates battery-aware charging management for Robotino automated guided vehicles (AGVs), progressing from a simulated fleet to manual communication with the factory's Robotino system and an automated charging-management prototype.
+Six Festo Robotino AGVs move material between the production modules of the **IoT Factory at
+Hochschule Bielefeld (HSBI)**. Each robot used to have its own fixed charging station and went there
+whenever it was idle. This project replaces that rule: the software watches every battery over the
+fleet interface and sends a robot to the **nearest free charger that fits its model** when it runs low.
 
-## Project overview
+![Dashboard of the fleet simulation](docs/dashboard.png)
 
-Robotino AGVs transport materials between production modules. A charging approach based on fixed stations or idle periods alone can limit flexibility, particularly when robots have different charger requirements and battery levels.
+## How it works
 
-The engineering objective was to explore how **battery condition, robot location, charger compatibility, and station availability** could be combined to support dynamic charging decisions within an intralogistics environment.
+```mermaid
+sequenceDiagram
+    participant S as Charging server
+    participant F as Robotino Fleet interface
+    F->>S: connects via TCP (port 13000)
+    loop every 2 seconds
+        S->>F: GetFleetState
+        F->>S: position, voltage and status of all robots
+        Note over S: voltage to battery %, find robots at 20 % or less,<br/>pick nearest free compatible charger, reserve it
+        S->>F: PushJob GotoPosition (drive to charger)
+        S->>F: PushJob BatteryChargerDocking (dock)
+    end
+```
 
-## Development stages
+- **Battery level.** Robotino 3 and 4 have different voltage ranges, so each model gets its own
+  conversion. The lower limit for model 3 was raised after a robot died on its way to the dock in the lab.
+- **Charger choice.** A charger must fit the model, must not be reserved, and must have no other robot
+  within 20 cm. The emptiest robot chooses first.
+- **Release.** A charger becomes available again once its robot is charged. Because a docked battery
+  reads too high, a minimum charging time applies as well.
 
-The project includes three related implementations:
+The rule picks the nearest charger for one robot at a time. It is a heuristic, not a global optimum.
 
-| Stage | Implementation | Key functionality |
-| --- | --- | --- |
-| **1. Fleet simulation** | [`Simulation.py`](src/Simulation.py) | Simulates battery consumption, recharging, task allocation, charger occupancy, and operational/charging queues for six Robotinos, with a Dash/Plotly dashboard. |
-| **2. Manual fleet control** | [`manual_version.py`](src/manual_version.py) | Uses TCP communication to obtain fleet-state messages and issue manually triggered movement and docking commands. |
-| **3. Automated charging** | [`Final_version.py`](src/Final_version.py) | Estimates battery percentages, detects low-battery robots, selects compatible nearby charging stations, and generates movement and docking commands. |
+## Try it without a factory
 
-The **automated charging prototype** is the final submitted implementation. The simulation and manual-control versions document the preceding development stages.
+```bash
+git clone https://github.com/Murathan-Koseoglu/Charging-Management-Optimization-of-the-Robotino-AGVs.git
+cd Charging-Management-Optimization-of-the-Robotino-AGVs
+python -m pip install -r requirements.txt
+```
 
-## Charging-management approach
+**Charging server with a simulated fleet.** The fake fleet speaks the same protocol over a real TCP
+connection. Start each command in its own terminal:
 
-The final prototype implements a rule-based workflow:
+```bash
+python -m robotino_charging.server
+python -m robotino_charging.fake_fleet
+```
 
-1. **Receive fleet data:** Request fleet-state updates via TCP at approximately two-second intervals.
-2. **Monitor battery condition:** Convert incoming battery-voltage readings into approximate charge percentages using Robotino model-specific voltage ranges.
-3. **Identify charging needs:** Evaluate operational robots against a configured low-battery threshold of **20%**.
-4. **Select a charging station:** Check Robotino–charger model compatibility, estimate occupancy from robot proximity, and calculate Euclidean distances.
-5. **Issue fleet commands:** Generate movement and docking commands through the Robotino Fleet interface.
-6. **Monitor system state:** Maintain operational and charging lists and record diagnostic events in a log.
+```text
+INFO Fleet connected from ('127.0.0.1', 57547)
+INFO Robotino 22 (19 %) -> charger 12
+INFO Robotino 23 (18 %) -> charger 14
+INFO Robotino 24 (19 %) -> charger 18
+```
 
-The station-selection logic prioritizes the **nearest compatible station considered unoccupied**. It is a distance-based heuristic, not a proven globally optimal scheduling algorithm.
+**Simulation dashboard.** Three robots work while the others charge; open <http://127.0.0.1:8080>:
 
-## Technologies and methods
+```bash
+python -m robotino_charging.dashboard
+```
 
-| Area | Technologies and methods |
+**Tests:** `python -m pytest`
+
+## Code
+
+| Module | Purpose |
 | --- | --- |
-| Programming | Python |
-| Robotino communication | TCP sockets, `GetFleetState` and `PushJob` commands |
-| Concurrent operations | Python `threading` |
-| Decision support | Battery thresholds, compatibility filtering, Euclidean distance |
-| Fleet coordination | Operational/charging queues and state monitoring |
-| Simulation | Python object-oriented programming and simulated battery cycles |
-| Visualization | Dash, Plotly, Dash Bootstrap Components |
-| Diagnostics | Python logging |
+| [`config.py`](robotino_charging/config.py) | Charger positions, robot models, voltage ranges, thresholds |
+| [`fleet.py`](robotino_charging/fleet.py) | Reads fleet messages, estimates battery level, builds commands |
+| [`manager.py`](robotino_charging/manager.py) | Charging decisions, free of network code and therefore easy to test |
+| [`server.py`](robotino_charging/server.py) | TCP connection to the fleet interface |
+| [`fake_fleet.py`](robotino_charging/fake_fleet.py) | Stand-in for the lab's fleet interface |
+| [`simulation.py`](robotino_charging/simulation.py), [`dashboard.py`](robotino_charging/dashboard.py) | Fleet simulation and its Dash dashboard |
 
-The automated prototype configures six Robotino IDs (`20`–`25`) and six charger IDs (`11`–`14`, `17`–`18`) for the original laboratory environment.
+## From lab prototype to this version
 
-## Engineering skills demonstrated
+The project went from a pure simulation, through manually triggered drive and dock commands, to the
+automated charging program tested with the factory's robots. That
+[original lab code](https://github.com/Murathan-Koseoglu/Charging-Management-Optimization-of-the-Robotino-AGVs/tree/02d27a1f173e7e0a3ba0de92d98e268353607aff/src)
+is kept in the Git history. The current version was cleaned up afterwards and fixes its known problems:
 
-| Skill area | Evidence from the project |
+| Lab prototype | Now |
 | --- | --- |
-| **Python software development** | Object-oriented fleet simulation, charging-management functions, data structures, and logging. |
-| **Manufacturing automation** | Fleet-state communication and programmatic generation of AGV movement and docking commands. |
-| **Intralogistics and resource allocation** | Distance-based selection of compatible charging stations and tracking of operational and charging queues. |
-| **Simulation and modeling** | Simulated robot tasks, battery consumption, recharging, and station occupancy. |
-| **Data monitoring and visualization** | Battery and fleet-state processing, plus a Dash/Plotly simulation dashboard. |
-| **Concurrent and network programming** | TCP sockets and multi-threaded message handling and fleet monitoring. |
-| **Operational process thinking** | Modeling the transition from robot operation to charging and back, with implementation limitations documented below. |
+| Two robots could be sent to the same charger | Chargers are reserved on assignment |
+| A robot counted as charged as soon as it was above 20 % | Released at 90 % after a minimum charging time |
+| Battery level could exceed 100 % while charging | Limited to 0–100 % |
+| One malformed entry discarded the rest of the message | Only that entry is skipped |
 
-The project demonstrates **rule-based operational decision-making**, not verified global optimization or quantified productivity gains.
+**The cleaned-up version has been tested against the fake fleet, not on the physical robots.** The 90 %
+level and the 10-minute minimum are starting values that still need tuning in the factory.
 
-## Running the project
+## Context
 
-### Fleet simulation
-
-Install the Python packages used by the simulation:
-
-```bash
-python -m pip install "dash>=2.0,<3.0" dash-bootstrap-components plotly
-```
-
-Run the simulation:
-
-```bash
-python src/Simulation.py
-```
-
-The dashboard is configured to run at **http://127.0.0.1:8080/**. The simulation was developed with an older Dash API (`app.run_server`); compatibility depends on the installed Dash version.
-
-### Robotino fleet control
-
-The manual and automated versions rely only on the Python standard library, but **require access to a compatible Robotino Fleet communication environment**.
-
-```bash
-python src/manual_version.py
-python src/Final_version.py
-```
-
-Both programs listen for TCP connections on **port 13000**. The commands and robot configuration are specific to the original laboratory setup. The control prototypes are not standalone demonstrations without the corresponding fleet interface.
-
-## Scope and limitations
-
-This repository documents an **academic engineering prototype**, not a production-ready fleet-management application.
-
-- Charger availability in the final version is inferred from proximity rather than protected by an atomic reservation mechanism; simultaneous assignments may conflict.
-- Charging completion and operational-queue transitions have limitations and are not fully fault-tolerant.
-- The simulation uses simplified battery and task behavior rather than a validated physical-system model.
-- The Dash dashboard belongs to the simulation and is not integrated into the final automated-control program.
-- Quantified reductions in charging time, fleet downtime, or operating costs have not been established.
-
-These limitations provide directions for further work in resource allocation, charging policies, simulation validation, and industrial system integration.
-
-## Engineering relevance
-
-The project combines **manufacturing operations**, **intralogistics**, **automation**, and **data-driven resource allocation**. It demonstrates a progression from modeling operational behavior to communicating with physical equipment and implementing automated, rule-based charging decisions.
-
----
-
-**Institution:** Hochschule Bielefeld (HSBI), Germany  
-**Environment:** IoT Factory  
-**Project type:** Academic group project  
-**Field:** Industrial Engineering / Manufacturing Automation
+Academic project in Industrial Engineering at Hochschule Bielefeld (HSBI), completed by a group of four in the IoT Factory.
+Released under the [MIT License](LICENSE).

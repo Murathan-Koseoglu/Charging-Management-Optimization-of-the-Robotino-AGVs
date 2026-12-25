@@ -5,7 +5,7 @@ __pycache__/
 .venv/
 venv/
 env/
-.ipynb_checkpoints/
+.pytest_cache/
 
 # Editors and OS files
 .vscode/
