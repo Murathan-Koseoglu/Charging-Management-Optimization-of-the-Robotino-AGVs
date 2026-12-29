@@ -97,5 +97,6 @@ level and the 10-minute minimum are starting values that still need tuning in th
 
 ## Context
 
-Academic project in Industrial Engineering at Hochschule Bielefeld (HSBI), completed by a group of four in the IoT Factory.
+Academic project for the course *Basics of Programming* in Industrial Engineering at Hochschule Bielefeld (HSBI),
+winter semester 2024–2025, completed by a group of four in the IoT Factory.
 Released under the [MIT License](LICENSE).
