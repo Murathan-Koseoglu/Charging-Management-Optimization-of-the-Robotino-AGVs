@@ -1,9 +1,5 @@
 # Charging Management for Robotino AGVs
 
-[![tests](https://github.com/Murathan-Koseoglu/Charging-Management-Optimization-of-the-Robotino-AGVs/actions/workflows/tests.yml/badge.svg)](https://github.com/Murathan-Koseoglu/Charging-Management-Optimization-of-the-Robotino-AGVs/actions/workflows/tests.yml)
-![Python](https://img.shields.io/badge/python-3.10%20%7C%203.12-blue)
-[![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
-
 Six Festo Robotino AGVs move material between the production modules of the **IoT Factory at
 Hochschule Bielefeld (HSBI)**. Each robot used to have its own fixed charging station and went there
 whenever it was idle. This project replaces that rule: the software watches every battery over the
